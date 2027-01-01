@@ -6,7 +6,9 @@ const PAGE = 100;
 
 export default function League({ start, game, stage, sum, names, setResult, locked, printing }) {
   const many = stage.groups.length > 1;
-  const [group, setGroup] = useState(stage.groups[start] ? start : '0');
+  const [picked, setGroup] = useState(stage.groups[start] ? start : '0');
+  // The group being looked at can be removed on another device.
+  const group = picked === 'all' || stage.groups[picked] ? picked : '0';
   const [show, setShow] = useState('all');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE);

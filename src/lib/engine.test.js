@@ -101,6 +101,32 @@ test('late entries keep existing groups once results exist', () => {
   assert.deepEqual(E.addLateEntries(stage, ['d', 'e']).groups, [['a', 'b'], ['c', 'd'], ['e']]);
 });
 
+test('late entries open a new group without reshuffling, and a league stays one group', () => {
+  const stage = { kind: 'league', size: 3, legs: 1, groups: [['a', 'b', 'c'], ['d', 'e']], results: {} };
+  assert.deepEqual(E.addLateEntries(stage, ['f']).groups, [['a', 'b', 'c'], ['d', 'e', 'f']]);
+  assert.deepEqual(E.addLateEntries(stage, ['f', 'g']).groups.map((g) => g.length).sort(), [2, 2, 3]);
+  assert.deepEqual(E.addLateEntries({ ...stage, final: true, groups: [['a', 'b', 'c']] }, ['d']).groups, [['a', 'b', 'c', 'd']]);
+});
+
+test('regrouping a league keeps results of pairs still together', () => {
+  const r = (x, y) => ({ s: { [x]: 1, [y]: 0 } });
+  const stage = { kind: 'league', size: 3, legs: 1, groups: [['a', 'b', 'c'], ['d', 'e', 'f']], results: { '0|a|b': r('a', 'b'), '0|a|c': r('a', 'c'), '0|d|e': r('d', 'e') } };
+  const out = E.regroup(stage, [{ from: 0, ids: ['a', 'b', 'f'] }, { from: 1, ids: ['d', 'e', 'c'] }]);
+  assert.deepEqual(Object.keys(out.results).sort(), ['0|a|b', '0|d|e']);
+  assert.equal(E.lostResults(stage, out), 1);
+  assert.equal(Object.keys(stage.results).length, 3, 'the original is untouched');
+});
+
+test('regrouping lobbies moves results with their lobby and drops those of squads that left', () => {
+  const p = (place) => ({ place, kills: 2 });
+  const stage = { kind: 'lobby', size: 3, matches: 2, groups: [['a', 'b'], ['c', 'd'], ['e', 'f']], results: { '0-0': { a: p(1), b: p(2) }, '2-1': { e: p(1), f: p(2) } } };
+  // Lobby B is emptied, so lobby C becomes B; b leaves the draw and a new lobby opens.
+  const out = E.regroup(stage, [{ from: 0, ids: ['a', 'c'] }, { from: 1, ids: [] }, { from: 2, ids: ['e', 'f'] }, { from: null, ids: ['d', 'g'] }]);
+  assert.deepEqual(out.groups, [['a', 'c'], ['e', 'f'], ['d', 'g']]);
+  assert.deepEqual(out.results, { '0-0': { a: p(1) }, '1-1': { e: p(1), f: p(2) } });
+  assert.equal(E.lostResults(stage, out), 1);
+});
+
 test('series scores are legal', () => {
   assert.deepEqual(E.seriesScores(3), [[2, 0], [2, 1], [1, 2], [0, 2]]);
   assert.deepEqual(E.seriesScores(1), [[1, 0], [0, 1]]);

@@ -7,6 +7,8 @@ function Entry({ stage, g, m, names, setResult, locked }) {
   const res = stage.results[key] ?? {};
   const group = stage.groups[g];
   const taken = new Set(group.map((id) => res[id]?.place));
+  // A squad that was moved out may leave places higher than the number still here.
+  const places = Math.max(group.length, ...[...taken].filter(Number.isInteger));
   const set = (id, patch) => setResult(key, (now) => ({ ...now, [id]: { place: null, kills: null, ...now?.[id], ...patch } }));
 
   return (
@@ -30,7 +32,7 @@ function Entry({ stage, g, m, names, setResult, locked }) {
                     }}
                   >
                     <option value="">Not set</option>
-                    {group.map((_, i) => <option key={i} value={i + 1} disabled={taken.has(i + 1) && e.place !== i + 1}>{i + 1}</option>)}
+                    {Array.from({ length: places }, (_, i) => <option key={i} value={i + 1} disabled={taken.has(i + 1) && e.place !== i + 1}>{i + 1}</option>)}
                     <option value={DNP}>Did not play</option>
                   </select>
                 </td>
@@ -53,7 +55,9 @@ function Entry({ stage, g, m, names, setResult, locked }) {
 
 export default function Lobbies({ start = '', stage, names, setResult, locked, printing }) {
   const [g0, m0] = start.split('-').map(Number);
-  const [g, setG] = useState(stage.groups[g0] ? g0 : 0);
+  const [picked, setG] = useState(stage.groups[g0] ? g0 : 0);
+  // The lobby being looked at can be removed on another device.
+  const g = stage.groups[picked] ? picked : 0;
   const [m, setM] = useState(m0 < stage.matches ? m0 : 0);
   const [query, setQuery] = useState('');
   const q = nameKey(query);

@@ -284,20 +284,53 @@ export function qualifiers(tables, cut) {
   return out;
 }
 
-/** Slot late entries into an existing group stage without losing results. */
+/** Slot late entries into an existing group stage. Nobody already drawn loses a result. */
 export function addLateEntries(stage, ids) {
-  if (!Object.keys(stage.results).length) {
-    // Interleaved so existing entries come first and groups stay balanced.
-    return { ...stage, groups: splitGroups([...stage.groups.flat(), ...ids], stage.size) };
-  }
   const groups = stage.groups.map((g) => [...g]);
+  const fresh = !Object.keys(stage.results).length;
+  const smallest = () => groups.reduce((x, y) => (y.length < x.length ? y : x));
+  const largest = () => groups.reduce((x, y) => (y.length > x.length ? y : x));
+  const need = Math.ceil((groups.flat().length + ids.length) / stage.size);
+  const opened = fresh && !stage.final && need > groups.length;
+  if (opened) while (groups.length < need) groups.push([]);
   for (const id of ids) {
-    const smallest = groups.reduce((x, y) => (y.length < x.length ? y : x));
     // A lobby has a hard cap; a round-robin group can simply grow.
-    if (stage.kind === 'lobby' && smallest.length >= stage.size) groups.push([id]);
-    else smallest.push(id);
+    if (stage.kind === 'lobby' && smallest().length >= stage.size) groups.push([id]);
+    else smallest().push(id);
   }
+  // A new group is filled from the fullest ones, so groups arranged by hand stay mostly as they were.
+  if (opened) while (largest().length - smallest().length > 1) smallest().push(largest().pop());
   return { ...stage, groups };
+}
+
+/**
+ * Rearrange a group stage. `draft` lists { from, ids }: the group's old position (null if new)
+ * and who is in it now. Empty groups are dropped, and so are results that no longer apply.
+ */
+export function regroup(stage, draft) {
+  const kept = draft.filter((g) => g.ids.length);
+  const groups = kept.map((g) => [...g.ids]);
+  const results = {};
+  if (stage.kind === 'lobby') {
+    kept.forEach(({ from, ids }, g) => {
+      for (let m = 0; from != null && m < stage.matches; m++) {
+        const old = stage.results[lobbyKey(from, m)] ?? {};
+        const mine = Object.entries(old).filter(([id]) => ids.includes(id));
+        if (mine.length) results[lobbyKey(g, m)] = Object.fromEntries(mine);
+      }
+    });
+  } else {
+    for (const { key } of leagueMatches(groups, stage.legs)) if (stage.results[key]) results[key] = stage.results[key];
+  }
+  return { ...stage, groups, results };
+}
+
+/** How many entered results are in `before` but not in `after`. */
+export function lostResults(before, after) {
+  const count = (s) => (s.kind === 'lobby'
+    ? Object.values(s.results).flatMap((r) => Object.values(r)).filter((e) => e.place != null || e.kills != null).length
+    : Object.keys(s.results).length);
+  return count(before) - count(after);
 }
 
 /* ---------- Across stages: podium, fixtures, careers ---------- */
