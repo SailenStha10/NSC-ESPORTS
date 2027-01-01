@@ -91,7 +91,8 @@ export function Settings({ state, setState, user }) {
 
   const bringIn = async () => {
     if (await ask({ title: 'Bring in the old tournament?', body: 'It replaces everything on the server with what this browser saved before.', actions: [['yes', 'Bring it in']] })) {
-      setState(() => old);
+      // The old version had no rule book of its own, so the current one stays.
+      setState((s) => ({ ...old, rules: s.rules }));
       retireOldSave();
       setOld(null);
     }
@@ -102,9 +103,12 @@ export function Settings({ state, setState, user }) {
     e.target.value = '';
     if (!f) return;
     try {
-      const next = parseState(await f.text());
+      const text = await f.text();
+      const next = parseState(text);
+      const hasRules = Object.hasOwn(JSON.parse(text), 'rules');
       if (await ask({ title: 'Restore this backup?', body: 'It replaces everything on the server, including current entries and results.', actions: [['yes', 'Restore backup']] })) {
-        setState(() => next);
+        // A backup from before rules could be edited leaves the current ones alone.
+        setState((s) => (hasRules ? next : { ...next, rules: s.rules }));
         setMsg('Backup restored.');
       }
     } catch {

@@ -246,6 +246,11 @@ textarea { width: 100%; resize: vertical; }
 .teams input:hover, .teams input:focus { border-color: var(--edge); }
 .num { width: 2.4em; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 
+.rules-editor { display: grid; gap: 18px; justify-items: start; margin-bottom: 24px; }
+.rules-editor > .editor-bar, .rules-editor > .box, .rules-editor > [role=status] { width: 100%; margin: 0; }
+.rules-editor > [role=status]:empty { display: none; }
+.rulebook.print-only { display: none; }
+.rulebook li, .rulebook h2 { overflow-wrap: anywhere; }
 .group-editor > input[type=search] { margin-bottom: 18px; }
 .editor-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 16px; padding: 14px 16px; background: var(--tint); border: 1px solid var(--edge); border-radius: 12px; }
 .editor-bar p { flex: 1 1 300px; }
@@ -413,6 +418,7 @@ tr.hit td:first-child { color: var(--ink); }
   tr.in td:first-child { background: #ddd; }
   .topbar, .dock, .beams, .hero-art, .no-print, .alert, .badge { display: none !important; }
   .print-only { display: inline; }
+  .rulebook.print-only { display: grid; }
   .game { display: block; padding: 0; max-width: none; background: none; box-shadow: none; clip-path: none; }
   .page { padding: 0; }
   .progress { margin: 0; }

@@ -118,5 +118,8 @@ test('visitors cannot edit', async () => {
 test('backups round-trip, and old ones without trophies still load', () => {
   const { trophies, ...old } = emptyState();
   assert.deepEqual(parseState(JSON.stringify(old)).trophies, trophies);
+  assert.deepEqual(parseState(JSON.stringify({ ...emptyState(), rules: undefined })).rules, {});
+  const rules = { mlbb: [{ title: 'Conduct', lines: ['Be on time.'] }] };
+  assert.deepEqual(parseState(JSON.stringify({ ...emptyState(), rules })).rules, rules);
   assert.throws(() => parseState('{"hello":1}'));
 });

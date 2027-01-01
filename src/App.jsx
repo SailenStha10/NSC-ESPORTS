@@ -85,6 +85,13 @@ export default function App() {
     const next = fn(s[first]);
     return next === s[first] ? s : { ...s, [first]: next };
   }), [first]);
+  // Undefined means the standard rules.
+  const setRules = useCallback((fn) => store.set((s) => {
+    const { [first]: now, ...others } = s.rules ?? {};
+    const next = fn(now);
+    if (next === now) return s;
+    return { ...s, rules: next ? { ...others, [first]: next } : others };
+  }), [first]);
   const finish = (result, keep) => {
     const trophy = { ...result, game: first, date: new Date().toISOString() };
     store.set((s) => (s.trophies.some((x) => x.date === trophy.date) ? s : {
@@ -127,7 +134,7 @@ export default function App() {
           {menu.map(([id, label]) => <a key={id} href={`#/${game.id}/${id}`} aria-current={id === at ? 'page' : undefined}><Icon name={id} /><span>{label}</span></a>)}
         </nav>
         <main key={tab} className="page">
-          <Page game={game} t={t} update={update} finish={finish} printing={printing} arg={arg} canEdit={canEdit} />
+          <Page game={game} t={t} update={update} finish={finish} printing={printing} arg={arg} canEdit={canEdit} rules={state.rules?.[first]} setRules={setRules} />
         </main>
       </div>
     );

@@ -1,11 +1,14 @@
 // The shape of the saved data. Used by the browser for backups and by the server for every write.
 import { GAMES, GAME_LIST } from '../games.js';
 
-export const SECTIONS = [...GAME_LIST.map((g) => g.id), 'trophies'];
+export const SECTIONS = [...GAME_LIST.map((g) => g.id), 'trophies', 'rules'];
 export const MAX_NAME = 80;
+export const MAX_RULE = 500;
+export const MAX_RULE_LINES = 100;
+export const MAX_RULE_SECTIONS = 30;
 
 export const emptyTournament = () => ({ nextId: 1, teams: [], stages: [] });
-export const emptyState = () => ({ ...Object.fromEntries(GAME_LIST.map((g) => [g.id, emptyTournament()])), trophies: [] });
+export const emptyState = () => ({ ...Object.fromEntries(GAME_LIST.map((g) => [g.id, emptyTournament()])), trophies: [], rules: {} });
 
 const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const isCount = (x, max = 100000) => Number.isInteger(x) && x >= 0 && x <= max;
@@ -73,9 +76,16 @@ const isTrophy = (x) => onlyKeys(x, ['first', 'second', 'third', 'entries', 'gam
   && [x.second, x.third].every((n) => n == null || isText(n, 200))
   && (x.entries == null || isCount(x.entries)) && isText(x.date, 40) && !Number.isNaN(Date.parse(x.date));
 
+/** Rules the organiser wrote, per game. A game that is missing uses the standard rules. */
+const isRules = (x) => onlyKeys(x, Object.keys(GAMES)) && Object.values(x).every((sections) => (
+  Array.isArray(sections) && sections.length > 0 && sections.length <= MAX_RULE_SECTIONS && sections.every((s) => (
+    onlyKeys(s, ['title', 'lines']) && isText(s.title, 80)
+    && Array.isArray(s.lines) && s.lines.length <= MAX_RULE_LINES && s.lines.every((l) => isText(l, MAX_RULE))))));
+
 /** True when `data` is safe to store as the given section. */
 export function isSection(name, data) {
   if (name === 'trophies') return Array.isArray(data) && data.length <= 1000 && data.every(isTrophy);
+  if (name === 'rules') return isRules(data);
   return Object.hasOwn(GAMES, name) && isTournament(data, GAMES[name]);
 }
 
@@ -85,6 +95,7 @@ export function parseState(text) {
   const state = { ...emptyState(), ...Object.fromEntries(SECTIONS.map((k) => [k, data?.[k]])) };
   // Saves made before the trophy room existed have no trophies.
   state.trophies = Array.isArray(data?.trophies) ? data.trophies.filter(isTrophy) : [];
+  state.rules = data?.rules ?? {};
   if (!SECTIONS.every((k) => isSection(k, state[k]))) throw new Error('Not an NSC Esports backup');
   return state;
 }

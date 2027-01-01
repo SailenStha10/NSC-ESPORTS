@@ -135,6 +135,19 @@ test('malformed data is rejected', async () => {
   assert.equal((await send('PUT', '/api/state', { changes: { freefire: { base, data: { ...t, stages: [lobby] } } } }, { cookie })).status, 200);
 });
 
+test('the rule book is saved by the admin only, and checked', async () => {
+  const { cookie } = await login();
+  const base = (await state()).versions.rules;
+  const put = (data, opts) => send('PUT', '/api/state', { changes: { rules: { base, data } } }, opts);
+  const good = { mlbb: [{ title: 'Conduct', lines: ['Be on time.'] }] };
+  assert.equal((await put(good)).status, 401);
+  for (const data of [null, [], { chess: good.mlbb }, { mlbb: [] }, { mlbb: [{ title: '', lines: [] }] }, { mlbb: [{ title: 'A', lines: [1] }] }, { mlbb: [{ title: 'A', lines: ['x'.repeat(501)] }] }, { mlbb: [{ title: 'A', lines: [], html: 'x' }] }]) {
+    assert.equal((await put(data, { cookie })).status, 400, JSON.stringify(data));
+  }
+  assert.equal((await put(good, { cookie })).status, 200);
+  assert.deepEqual((await state()).data.rules, good);
+});
+
 test('open pages are told about a change', async () => {
   const { cookie } = await login();
   const res = await send('GET', '/api/events');
