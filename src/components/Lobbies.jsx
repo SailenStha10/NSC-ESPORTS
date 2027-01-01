@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MAPS } from '../games.js';
+import { mapFor } from '../games.js';
 import { DNP, groupName, lobbyKey, lobbyMatchDone, nameKey } from '../lib/engine.js';
 
 function Entry({ stage, g, m, names, setResult, locked }) {
@@ -70,7 +70,7 @@ export default function Lobbies({ start = '', stage, names, setResult, locked, p
         {stage.groups.map((group, i) => (
           <table key={i}>
             <caption>{stage.groups.length > 1 ? `Lobby ${groupName(i)}` : stage.name}</caption>
-            <thead><tr><th>Slot</th><th>Squad</th>{matches.map((x) => <th key={x}>M{x + 1} place / kills</th>)}</tr></thead>
+            <thead><tr><th>Slot</th><th>Squad</th>{matches.map((x) => <th key={x}>M{x + 1} {mapFor(stage, x)}, place / kills</th>)}</tr></thead>
             <tbody>
               {group.map((id, slot) => (
                 <tr key={id}>
@@ -114,12 +114,12 @@ export default function Lobbies({ start = '', stage, names, setResult, locked, p
         <div className="stages" role="group" aria-label="Match">
           {matches.map((x) => (
             <button key={x} aria-pressed={x === m} onClick={() => setM(x)}>
-              Match {x + 1}<small>{lobbyMatchDone(stage, g, x) ? 'Done' : MAPS[x % MAPS.length]}</small>
+              Match {x + 1}<small>{lobbyMatchDone(stage, g, x) ? 'Done' : mapFor(stage, x)}</small>
             </button>
           ))}
         </div>
         <Entry key={`${g}-${m}`} stage={stage} g={g} m={m} names={names} setResult={setResult} locked={locked} />
-        <p className="muted">{!locked && 'A match counts as done when every squad has a place or is marked as did not play. '}Maps are a suggested rotation.</p>
+        <p className="muted">{!locked && 'A match counts as done when every squad has a place or is marked as did not play. '}{!stage.maps && 'Maps are a suggested rotation.'}</p>
       </section>
     </div>
   );

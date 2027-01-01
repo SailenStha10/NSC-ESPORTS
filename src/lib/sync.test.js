@@ -123,3 +123,16 @@ test('backups round-trip, and old ones without trophies still load', () => {
   assert.deepEqual(parseState(JSON.stringify({ ...emptyState(), rules })).rules, rules);
   assert.throws(() => parseState('{"hello":1}'));
 });
+
+test('hand-made schedules and maps are checked', () => {
+  const teams = [{ id: 't1', name: 'A' }, { id: 't2', name: 'B' }];
+  const save = (game, stage) => isSection(game, { nextId: 3, teams, stages: [stage] });
+  const league = { kind: 'league', name: 'L', final: true, groups: [['t1', 't2']], size: 2, legs: 1, qualify: 1, bestOf: 3, points: { win: 3, draw: 1, loss: 0 }, results: {} };
+  assert.ok(save('mlbb', league));
+  assert.ok(save('mlbb', { ...league, moves: { '0|t1|t2': { round: 0, home: 't2' } } }));
+  for (const moves of [null, [], { x: { round: 0, home: 't1' } }, { '0|t1|t2': { round: -1, home: 't1' } }, { '0|t1|t2': { round: 0, home: 't3' } }]) assert.ok(!save('mlbb', { ...league, moves }));
+  const lobby = { kind: 'lobby', name: 'L', groups: [['t1', 't2']], size: 12, matches: 2, qualify: 1, placement: [1], killPoints: 1, results: {} };
+  assert.ok(save('freefire', lobby));
+  assert.ok(save('freefire', { ...lobby, maps: ['Bermuda', 'Solara'] }));
+  for (const maps of [null, ['Bermuda'], ['Bermuda', ''], ['Bermuda', 3]]) assert.ok(!save('freefire', { ...lobby, maps }));
+});

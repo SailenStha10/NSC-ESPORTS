@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addLateEntries, groupName, qualifiers, summarize } from '../lib/engine.js';
 import Setup from './Setup.jsx';
 import GroupEditor from './GroupEditor.jsx';
+import SheetEditor from './SheetEditor.jsx';
 import Lobbies from './Lobbies.jsx';
 import League from './League.jsx';
 import Knockout from './Knockout.jsx';
@@ -26,7 +27,7 @@ export default function Sheet({ game, t, update, printing, arg, canEdit }) {
   const stage = t.stages[index];
   const sum = useMemo(() => stage && summarize(stage), [stage]);
   const latest = index === t.stages.length - 1;
-  // Holds the stage being edited, so the editor closes if that draw is deleted or another is picked.
+  // Holds the stage being edited and which editor is open ('groups' or 'sheet'), so it closes if that draw is deleted or another is picked.
   const [editing, setEditing] = useState(null);
 
   // Celebrate and play sounds for changes as they happen, here or on another device, not on opening the page.
@@ -94,8 +95,9 @@ export default function Sheet({ game, t, update, printing, arg, canEdit }) {
   };
 
   const stageKey = stage.id ?? `stage-${index}`;
-  const canRegroup = canEdit && latest && stage.kind !== 'knockout';
-  const regrouping = canRegroup && editing === stageKey;
+  const canArrange = canEdit && latest;
+  const open = canArrange && editing?.key === stageKey ? editing.what : null;
+  const edit = (what) => setEditing({ key: stageKey, what });
   const View = { lobby: Lobbies, league: League, knockout: Knockout }[stage.kind];
   return (
     <>
@@ -107,7 +109,8 @@ export default function Sheet({ game, t, update, printing, arg, canEdit }) {
         </div>
         <div className="row no-print">
           <button className="btn" onClick={() => window.print()}>Print tie sheet</button>
-          {canRegroup && !regrouping && <button className="btn" onClick={() => setEditing(stageKey)}>Edit {stage.groups.length < 2 ? game.entries : stage.kind === 'lobby' ? 'lobbies' : 'groups'}</button>}
+          {canArrange && !open && <button className="btn" onClick={() => edit('sheet')}>Edit {game.kind === 'lobby' ? 'matches' : 'tie sheet'}</button>}
+          {canArrange && !open && stage.kind !== 'knockout' && <button className="btn" onClick={() => edit('groups')}>Edit {stage.groups.length < 2 ? game.entries : stage.kind === 'lobby' ? 'lobbies' : 'groups'}</button>}
           {canEdit && latest && <button className="btn" onClick={undo}>Delete this draw</button>}
         </div>
       </div>
@@ -120,16 +123,17 @@ export default function Sheet({ game, t, update, printing, arg, canEdit }) {
         </p>
       )}
       {canEdit && !latest && <p className="note no-print">Results and groups here are locked because the next stage is already drawn. Delete the next draw to change them.</p>}
-      {canEdit && late.length > 0 && latest && !regrouping && (
+      {canEdit && late.length > 0 && latest && !open && (
         <div className="note no-print">
           {late.length} {late.length === 1 ? game.entry : game.entries} not in the draw.{' '}
           {canAddLate
             ? <button className="btn" onClick={() => update((s) => ({ ...s, stages: [addLateEntries(s.stages[0], late.map((x) => x.id).filter((id) => !s.stages[0].groups.flat().includes(id)))] }))}>Add to the draw</button>
+            : t.stages.length === 1 ? 'Use “Edit tie sheet” to put them in a bye, or swap them with someone.'
             : 'Delete back to the first draw and make it again to include them.'}
         </div>
       )}
 
-      {canEdit && latest && !regrouping && !sum.final && sum.done === sum.total && (
+      {canEdit && latest && !open && !sum.final && sum.done === sum.total && (
         <section className="next no-print">
           <h3>{stage.name} complete</h3>
           {sum.tiedCuts.length > 0 && (
@@ -142,9 +146,10 @@ export default function Sheet({ game, t, update, printing, arg, canEdit }) {
         </section>
       )}
 
-      {regrouping && <GroupEditor key={stageKey} game={game} t={t} index={index} update={update} onClose={() => setEditing(null)} />}
+      {open === 'groups' && <GroupEditor key={stageKey} game={game} t={t} index={index} update={update} onClose={() => setEditing(null)} />}
+      {open === 'sheet' && <SheetEditor key={stageKey} game={game} t={t} index={index} names={names} update={update} onClose={() => setEditing(null)} />}
       {/* Printing still prints the tie sheet while the editor is open. */}
-      {(!regrouping || printing) && <View key={`${index}:${arg}`} start={latest ? arg : undefined} game={game} stage={stage} sum={sum} names={names} setResult={setResult} locked={!latest || !canEdit} printing={printing} />}
+      {(!open || printing) && <View key={`${index}:${arg}`} start={latest ? arg : undefined} game={game} stage={stage} sum={sum} names={names} setResult={setResult} locked={!latest || !canEdit} printing={printing} />}
     </>
   );
 }

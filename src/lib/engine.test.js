@@ -154,3 +154,45 @@ test('lobby careers ignore DNP', () => {
   assert.deepEqual([c.get('a').pts, c.get('a').booyah, c.has('b')], [16, 1, false]);
   assert.deepEqual(E.upNext([st], new Map(), 5).map((x) => x.at), ['0-1']);
 });
+
+test('a rescheduled league keeps every match, closes empty rounds and stores only differences', () => {
+  const stage = { kind: 'league', size: 4, legs: 1, groups: [ids(4), ['t5', 't6', 't7']], results: {}, final: false, qualify: 1, points: { win: 3, draw: 1, loss: 0 } };
+  const usual = E.leagueMatches(stage.groups, 1);
+  assert.equal(E.reschedule(stage, {}).moves, undefined);
+  // Empty the first round of group A into its second, and swap the sides of one match.
+  const first = usual.filter((m) => m.g === 0 && m.round === 0);
+  const out = E.reschedule(stage, Object.fromEntries(first.map((m, i) => [m.key, { round: 1, home: i ? m.a : m.b }])));
+  const now = E.summarize(out).matches;
+  assert.deepEqual(now.map((m) => m.key).sort(), usual.map((m) => m.key).sort());
+  assert.deepEqual([...new Set(now.filter((m) => m.g === 0).map((m) => m.round))], [0, 1]);
+  assert.equal(now.find((m) => m.key === first[0].key).a, first[0].b);
+  assert.ok(Object.keys(out.moves).every((k) => now.find((m) => m.key === k).g === 0));
+  // Putting everything back leaves nothing stored.
+  assert.equal(E.reschedule(out, Object.fromEntries(usual.map((m) => [m.key, { round: m.round, home: m.a }]))).moves, undefined);
+  // A changed group returns to the automatic schedule, an unchanged one keeps its own.
+  assert.equal(E.regroup(out, [{ from: 0, ids: ids(3) }, { from: 1, ids: ['t5', 't6', 't7', 't4'] }]).moves, undefined);
+  assert.deepEqual(E.addLateEntries({ ...out, results: { x: 1 } }, ['t8']).moves, out.moves);
+});
+
+test('editing a bracket keeps results of pairs that still meet, and everything that follows from them', () => {
+  const r = (x, y) => ({ s: { [x]: 2, [y]: 0 } });
+  const stage = { kind: 'knockout', third: true, slots: ids(8), results: {
+    '0-0': r('t1', 't2'), '0-1': r('t3', 't4'), '0-2': r('t5', 't6'), '0-3': r('t7', 't8'), '1-0': r('t1', 't3'), '1-1': r('t5', 't7'), '2-0': r('t1', 't5'), third: r('t3', 't7') } };
+  assert.deepEqual(E.rebracket(stage, stage.slots).results, stage.results);
+  // Swapping the two halves moves every result along.
+  const swapped = E.rebracket(stage, ['t5', 't6', 't7', 't8', 't1', 't2', 't3', 't4']);
+  assert.equal(E.summarize(swapped).champion, 't1');
+  assert.equal(E.lostResults(stage, swapped), 0);
+  // t8 leaves and t9 comes in for t2: two first-round results and everything built on t1 go.
+  const out = E.rebracket(stage, ['t1', 't9', 't3', 't4', 't5', 't6', 't7', null]);
+  assert.deepEqual(Object.keys(out.results).sort(), ['0-1', '0-2', '1-1']);
+  assert.equal(Object.keys(stage.results).length, 8, 'the original is untouched');
+});
+
+test('removing a lobby match moves later results up', () => {
+  const p = { a: { place: 1, kills: 2 }, b: { place: 2, kills: 0 } };
+  const stage = { kind: 'lobby', matches: 3, groups: [['a', 'b']], results: { '0-0': p, '0-2': p } };
+  const out = E.rematch(stage, [{ from: 1, map: 'X' }, { from: 2, map: 'Y' }, { from: null, map: 'Z' }]);
+  assert.deepEqual([out.matches, out.maps, Object.keys(out.results)], [3, ['X', 'Y', 'Z'], ['0-1']]);
+  assert.equal(E.lostResults(stage, out), 2);
+});

@@ -121,7 +121,7 @@ export default function Teams({ game, t, update, canEdit }) {
           {t.teams.length > 0 && <input type="search" placeholder="Find by name" aria-label="Find by name" value={query} onChange={(e) => setQuery(e.target.value)} />}
           {t.teams.length > 1 && (canEdit || t.stages.length > 0) && <a className="btn main" href={`#/${game.id}/sheet`}>{t.stages.length ? 'Open tie sheet' : 'Make tie sheet'}</a>}
         </div>
-        {canEdit && drawn.size > 0 && <p className="note">The draw is made, so {game.entries} in it can be renamed but not removed. {t.stages.at(-1).kind === 'knockout' ? 'New ones can be added to the list, but not to a knockout already drawn.' : <>To move one, take one out or add a new one, use the edit button on the <a href={`#/${game.id}/sheet`}>tie sheet</a>.</>}</p>}
+        {canEdit && drawn.size > 0 && <p className="note">The draw is made, so {game.entries} in it can be renamed but not removed. {t.stages.at(-1).kind === 'knockout' ? <>{t.stages.length === 1 ? 'To change who meets whom, or bring in a new one' : 'To change who meets whom'}, use the edit button on the <a href={`#/${game.id}/sheet`}>tie sheet</a>.</> : <>To move one, take one out or add a new one, use the edit button on the <a href={`#/${game.id}/sheet`}>tie sheet</a>.</>}</p>}
         {t.teams.length === 0
           ? <p className="empty">{canEdit ? `The list is empty. Add at least two ${game.entries} to make a tie sheet.` : `No ${game.entries} are registered yet.`}</p>
           : (

@@ -61,7 +61,8 @@ export function seriesScores(bestOf) {
 
 export const matchCount = (n, legs = 1) => ((n * (n - 1)) / 2) * legs;
 
-export function leagueMatches(groups, legs) {
+/** `moves` holds changes to the automatic schedule: { [match key]: { round, home } }. */
+export function leagueMatches(groups, legs, moves) {
   const out = [];
   groups.forEach((group, g) => {
     let ring = group.length % 2 ? [...group, null] : [...group];
@@ -87,7 +88,38 @@ export function leagueMatches(groups, legs) {
       }
     }
   });
-  return out;
+  if (!moves) return out;
+  return out.map((m) => {
+    const to = moves[m.key];
+    if (!to) return m;
+    return { ...m, round: to.round, ...(to.home === m.b && { a: m.b, b: m.a }) };
+  }).sort((x, y) => x.g - y.g || x.round - y.round);
+}
+
+/** Reschedule a league. Rounds left empty are closed up, and only real differences are stored. */
+export function reschedule(stage, moves) {
+  const { moves: _, ...rest } = stage;
+  const usual = new Map(leagueMatches(stage.groups, stage.legs).map((m) => [m.key, m]));
+  const next = {};
+  let last = null;
+  let round = 0;
+  for (const m of leagueMatches(stage.groups, stage.legs, moves)) {
+    if (last?.g !== m.g) round = 0;
+    else if (last.round !== m.round) round++;
+    last = m;
+    const was = usual.get(m.key);
+    if (was.round !== round || was.a !== m.a) next[m.key] = { round, home: m.a };
+  }
+  return Object.keys(next).length ? { ...rest, moves: next } : rest;
+}
+
+/** After the groups change, a hand-made schedule only still fits the groups that stayed the same. */
+function withGroups(stage, groups) {
+  const { moves, ...rest } = stage;
+  if (!moves) return { ...rest, groups };
+  const same = new Set(stage.groups.map((g) => g.join('|')));
+  const kept = leagueMatches(groups.filter((g) => same.has(g.join('|'))), stage.legs).filter((m) => moves[m.key]);
+  return { ...rest, groups, ...(kept.length && { moves: Object.fromEntries(kept.map((m) => [m.key, moves[m.key]])) }) };
 }
 
 export function leagueTables(stage, matches) {
@@ -252,7 +284,7 @@ export function summarize(stage) {
     tables = lobbyTables(stage);
     compare = compareLobby;
   } else {
-    matches = leagueMatches(stage.groups, stage.legs);
+    matches = leagueMatches(stage.groups, stage.legs, stage.moves);
     total = matches.length;
     done = matches.filter((m) => readResult(stage.results[m.key], m.a, m.b)).length;
     tables = leagueTables(stage, matches);
@@ -300,7 +332,7 @@ export function addLateEntries(stage, ids) {
   }
   // A new group is filled from the fullest ones, so groups arranged by hand stay mostly as they were.
   if (opened) while (largest().length - smallest().length > 1) smallest().push(largest().pop());
-  return { ...stage, groups };
+  return withGroups(stage, groups);
 }
 
 /**
@@ -322,7 +354,39 @@ export function regroup(stage, draft) {
   } else {
     for (const { key } of leagueMatches(groups, stage.legs)) if (stage.results[key]) results[key] = stage.results[key];
   }
-  return { ...stage, groups, results };
+  return { ...withGroups(stage, groups), results };
+}
+
+/** Change a lobby stage's match list. `rows` lists { from, map }: the old match number (null if new) and its map. */
+export function rematch(stage, rows) {
+  const results = {};
+  rows.forEach(({ from }, m) => {
+    stage.groups.forEach((_, g) => {
+      const old = from != null && stage.results[lobbyKey(g, from)];
+      if (old) results[lobbyKey(g, m)] = old;
+    });
+  });
+  return { ...stage, matches: rows.length, maps: rows.map((r) => r.map), results };
+}
+
+/** Change a bracket's first round. Results follow a pair that still meets in the same round. */
+export function rebracket(stage, slots) {
+  const list = ({ rounds, third }) => [...rounds, third ? [third] : []];
+  const pair = (r, m) => `${r}|${[m.a, m.b].sort().join('|')}`;
+  const old = new Map();
+  list(knockoutRounds(stage)).forEach((round, r) => round.forEach((m) => {
+    const res = stage.results[m.key];
+    if (res?.s && m.a && m.b && m.a in res.s && m.b in res.s) old.set(pair(r, m), res);
+  }));
+  const next = { ...stage, slots, results: {} };
+  // Round by round, because each round's pairs depend on the results before it.
+  for (let r = 0; r <= Math.log2(slots.length); r++) {
+    for (const m of list(knockoutRounds(next))[r]) {
+      const res = m.a && m.b && old.get(pair(r, m));
+      if (res) next.results[m.key] = res;
+    }
+  }
+  return next;
 }
 
 /** How many entered results are in `before` but not in `after`. */
@@ -354,7 +418,7 @@ export function fixtures(stages) {
       out.push({ key: `${index}:${m.key}`, stage: index, label, at, a: m.a, b: m.b, r: played ? r : null });
     };
     if (stage.kind === 'league') {
-      for (const m of leagueMatches(stage.groups, stage.legs)) {
+      for (const m of leagueMatches(stage.groups, stage.legs, stage.moves)) {
         add(m, `${stage.groups.length > 1 ? `Group ${groupName(m.g)}, ` : ''}Round ${m.round + 1}`, `${m.g}`);
       }
     } else if (stage.kind === 'knockout') {

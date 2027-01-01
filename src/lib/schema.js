@@ -3,6 +3,9 @@ import { GAMES, GAME_LIST } from '../games.js';
 
 export const SECTIONS = [...GAME_LIST.map((g) => g.id), 'trophies', 'rules'];
 export const MAX_NAME = 80;
+export const MAX_STAGE_NAME = 60;
+export const MAX_MAP = 40;
+export const MAX_MATCHES = 50;
 export const MAX_RULE = 500;
 export const MAX_RULE_LINES = 100;
 export const MAX_RULE_SECTIONS = 30;
@@ -14,6 +17,7 @@ const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x)
 const isCount = (x, max = 100000) => Number.isInteger(x) && x >= 0 && x <= max;
 const isText = (x, max) => typeof x === 'string' && x.length > 0 && x.length <= max;
 const onlyKeys = (x, keys) => isObject(x) && Object.keys(x).every((k) => keys.includes(k));
+const PAIR_KEY = /^[01]\|t\d{1,9}\|t\d{1,9}$/;
 const RESULT_KEY = /^(third|\d{1,6}-\d{1,6}|[01]\|t\d{1,9}\|t\d{1,9})$/;
 
 function isResult(r, kind, ids) {
@@ -28,8 +32,12 @@ function isResult(r, kind, ids) {
     && (r.pen == null || ids.has(r.pen));
 }
 
+/** Matches moved by hand to another round, or with the sides swapped. */
+const isMoves = (x) => isObject(x) && Object.entries(x).every(([k, m]) => (
+  PAIR_KEY.test(k) && onlyKeys(m, ['round', 'home']) && isCount(m.round) && k.split('|').slice(1).includes(m.home)));
+
 function isStage(s, game, ids) {
-  if (!isObject(s) || !isText(s.name, 60) || !isObject(s.results)) return false;
+  if (!isObject(s) || !isText(s.name, MAX_STAGE_NAME) || !isObject(s.results)) return false;
   if (!(game.kind === 'lobby' ? ['lobby'] : ['league', 'knockout']).includes(s.kind)) return false;
   if (s.id != null && !isText(s.id, 40)) return false;
   if (!Object.entries(s.results).every(([k, r]) => RESULT_KEY.test(k) && isResult(r, s.kind, ids))) return false;
@@ -48,11 +56,13 @@ function isStage(s, game, ids) {
   if (!drawn.every((x) => ids.has(x)) || new Set(drawn).size !== drawn.length) return false;
   if (!isCount(s.size) || !isCount(s.qualify)) return false;
   if (s.kind === 'lobby') {
-    return onlyKeys(s, [...common, 'groups', 'size', 'matches', 'qualify', 'placement', 'killPoints'])
-      && isCount(s.matches, 50) && s.matches > 0 && isCount(s.killPoints)
+    return onlyKeys(s, [...common, 'groups', 'size', 'matches', 'maps', 'qualify', 'placement', 'killPoints'])
+      && (s.maps === undefined || (Array.isArray(s.maps) && s.maps.length === s.matches && s.maps.every((x) => isText(x, MAX_MAP))))
+      && isCount(s.matches, MAX_MATCHES) && s.matches > 0 && isCount(s.killPoints)
       && Array.isArray(s.placement) && s.placement.length <= 200 && s.placement.every((x) => isCount(x));
   }
-  return onlyKeys(s, [...common, 'final', 'groups', 'size', 'legs', 'qualify', 'bestOf', 'points'])
+  return onlyKeys(s, [...common, 'final', 'groups', 'size', 'legs', 'qualify', 'bestOf', 'points', 'moves'])
+    && (s.moves === undefined || isMoves(s.moves))
     && typeof s.final === 'boolean' && [1, 2].includes(s.legs) && isCount(s.bestOf, 99)
     && onlyKeys(s.points, ['win', 'draw', 'loss']) && ['win', 'draw', 'loss'].every((k) => isCount(s.points[k]));
 }

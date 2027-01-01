@@ -39,4 +39,5 @@ export const GAMES = {
 
 export const GAME_LIST = Object.values(GAMES);
 export const MAPS = ['Bermuda', 'Purgatory', 'Kalahari', 'Alpine', 'Nexterra'];
+export const mapFor = (stage, match) => stage.maps?.[match] ?? MAPS[match % MAPS.length];
 export const FF_PLACEMENT = [12, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0];
