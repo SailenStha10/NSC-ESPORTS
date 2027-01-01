@@ -25,14 +25,14 @@ const BOARDS = {
   ],
 };
 
-export default function Stats({ game, t }) {
+export default function Stats({ game, t, canEdit }) {
   const names = useMemo(() => new Map(t.teams.map((x) => [x.id, x.name])), [t.teams]);
   const all = useMemo(() => [...careers(t.stages).values()], [t.stages]);
   return (
     <>
       <h1>Leaderboards</h1>
       {!all.length
-        ? <p className="empty">Nobody is on the board yet. <a href={`#/${game.id}/sheet`}>Enter a result</a> to get it started.</p>
+        ? <p className="empty">Nobody is on the board yet. {canEdit ? <><a href={`#/${game.id}/sheet`}>Enter a result</a> to get it started.</> : 'The leaders appear after the first result.'}</p>
         : (
           <>
             <p className="muted lead">Totals across every stage, including knockouts.</p>

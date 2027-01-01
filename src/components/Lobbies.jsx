@@ -7,7 +7,7 @@ function Entry({ stage, g, m, names, setResult, locked }) {
   const res = stage.results[key] ?? {};
   const group = stage.groups[g];
   const taken = new Set(group.map((id) => res[id]?.place));
-  const set = (id, patch) => setResult(key, { ...res, [id]: { place: null, kills: null, ...res[id], ...patch } });
+  const set = (id, patch) => setResult(key, (now) => ({ ...now, [id]: { place: null, kills: null, ...now?.[id], ...patch } }));
 
   return (
     <div className="scroll">
@@ -20,9 +20,10 @@ function Entry({ stage, g, m, names, setResult, locked }) {
             return (
               <tr key={id}>
                 <th scope="row">{names.get(id)}</th>
-                <td>
+                {locked && <><td>{e.place === DNP ? 'Did not play' : e.place ?? '–'}</td><td>{e.kills ?? '–'}</td></>}
+                {!locked && <><td>
                   <select
-                    aria-label={`Place for ${names.get(id)}`} disabled={locked} value={e.place ?? ''}
+                    aria-label={`Place for ${names.get(id)}`} value={e.place ?? ''}
                     onChange={(ev) => {
                       const v = ev.target.value;
                       set(id, v === DNP ? { place: DNP, kills: null } : { place: v ? Number(v) : null });
@@ -36,10 +37,10 @@ function Entry({ stage, g, m, names, setResult, locked }) {
                 <td>
                   <input
                     type="number" min="0" inputMode="numeric" aria-label={`Kills for ${names.get(id)}`}
-                    disabled={locked || e.place === DNP} value={e.kills ?? ''}
+                    disabled={e.place === DNP} value={e.kills ?? ''}
                     onChange={(ev) => set(id, { kills: ev.target.value === '' ? null : Math.min(999, Math.max(0, Math.floor(Number(ev.target.value)) || 0)) })}
                   />
-                </td>
+                </td></>}
                 <td className="n">{played ? (stage.placement[e.place - 1] ?? 0) + (e.kills ?? 0) * stage.killPoints : 0}</td>
               </tr>
             );
@@ -114,7 +115,7 @@ export default function Lobbies({ start = '', stage, names, setResult, locked, p
           ))}
         </div>
         <Entry key={`${g}-${m}`} stage={stage} g={g} m={m} names={names} setResult={setResult} locked={locked} />
-        <p className="muted">A match counts as done when every squad has a place or is marked as did not play. Maps are a suggested rotation.</p>
+        <p className="muted">{!locked && 'A match counts as done when every squad has a place or is marked as did not play. '}Maps are a suggested rotation.</p>
       </section>
     </div>
   );

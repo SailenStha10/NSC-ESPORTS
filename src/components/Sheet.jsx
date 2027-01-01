@@ -18,7 +18,7 @@ export function StagePicker({ stages, index, onPick }) {
   );
 }
 
-export default function Sheet({ game, t, update, printing, arg }) {
+export default function Sheet({ game, t, update, printing, arg, canEdit }) {
   const [picked, setPicked] = useState(null);
   const names = useMemo(() => new Map(t.teams.map((x) => [x.id, x.name])), [t.teams]);
   const index = Math.min(picked ?? Infinity, t.stages.length - 1);
@@ -26,7 +26,7 @@ export default function Sheet({ game, t, update, printing, arg }) {
   const sum = useMemo(() => stage && summarize(stage), [stage]);
   const latest = index === t.stages.length - 1;
 
-  // Celebrate and play sounds only for changes made here, not on opening the page.
+  // Celebrate and play sounds for changes as they happen, here or on another device, not on opening the page.
   const before = useRef(null);
   const [party, setParty] = useState(false);
   useEffect(() => {
@@ -42,22 +42,31 @@ export default function Sheet({ game, t, update, printing, arg }) {
     }
   }, [sum, index, t.stages.length]);
 
+  const stageId = stage?.id;
   const setResult = useCallback((key, value) => update((s) => ({
     ...s,
     stages: s.stages.map((x, i) => {
-      if (i !== index) return x;
+      // The id check keeps a result out of a draw that was remade on another device.
+      if (i !== index || x.id !== stageId) return x;
       const results = { ...x.results };
-      if (value) results[key] = value;
+      const next = typeof value === 'function' ? value(results[key]) : value;
+      if (next) results[key] = next;
       else delete results[key];
       return { ...x, results };
     }),
-  })), [update, index]);
+  })), [update, index, stageId]);
 
   const addStage = (st) => {
-    update((s) => ({ ...s, stages: [...s.stages, st] }));
+    const made = { ...st, id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` };
+    const count = t.stages.length;
+    // If another organiser drew this stage first, theirs stands.
+    update((s) => (s.stages.length === count ? { ...s, stages: [...s.stages, made] } : s));
     setPicked(null);
   };
 
+  if (!stage && !canEdit) {
+    return <><h1>{game.kind === 'lobby' ? 'Matches' : 'Tie sheet'}</h1><p className="empty">The draw has not been made yet. Matches appear here as soon as it is.</p></>;
+  }
   if (!stage) {
     return (
       <>
@@ -76,7 +85,7 @@ export default function Sheet({ game, t, update, printing, arg }) {
   const undo = async () => {
     const played = Object.keys(stage.results).length;
     if (await ask({ title: 'Delete this draw?', body: `The ${stage.name} draw${played ? ' and every result in it' : ''} will be deleted. This cannot be undone.`, actions: [['yes', 'Delete the draw', 'danger']] })) {
-      update((s) => ({ ...s, stages: s.stages.slice(0, -1) }));
+      update((s) => (s.stages.length === t.stages.length && s.stages.at(-1).id === stage.id ? { ...s, stages: s.stages.slice(0, -1) } : s));
       setPicked(null);
     }
   };
@@ -92,7 +101,7 @@ export default function Sheet({ game, t, update, printing, arg }) {
         </div>
         <div className="row no-print">
           <button className="btn" onClick={() => window.print()}>Print tie sheet</button>
-          {latest && <button className="btn" onClick={undo}>Delete this draw</button>}
+          {canEdit && latest && <button className="btn" onClick={undo}>Delete this draw</button>}
         </div>
       </div>
 
@@ -103,17 +112,17 @@ export default function Sheet({ game, t, update, printing, arg }) {
           <a className="btn no-print" href={`#/${game.id}/hub`}>See the podium</a>
         </p>
       )}
-      {!latest && <p className="note no-print">Results here are locked because the next stage is already drawn. Delete the next draw to change them.</p>}
-      {late.length > 0 && latest && (
+      {canEdit && !latest && <p className="note no-print">Results here are locked because the next stage is already drawn. Delete the next draw to change them.</p>}
+      {canEdit && late.length > 0 && latest && (
         <div className="note no-print">
           {late.length} {late.length === 1 ? game.entry : game.entries} not in the draw.{' '}
           {canAddLate
-            ? <button className="btn" onClick={() => update((s) => ({ ...s, stages: [addLateEntries(s.stages[0], late.map((x) => x.id))] }))}>Add to the draw</button>
+            ? <button className="btn" onClick={() => update((s) => ({ ...s, stages: [addLateEntries(s.stages[0], late.map((x) => x.id).filter((id) => !s.stages[0].groups.flat().includes(id)))] }))}>Add to the draw</button>
             : 'Delete back to the first draw and make it again to include them.'}
         </div>
       )}
 
-      {latest && !sum.final && sum.done === sum.total && (
+      {canEdit && latest && !sum.final && sum.done === sum.total && (
         <section className="next no-print">
           <h3>{stage.name} complete</h3>
           {sum.tiedCuts.length > 0 && (
@@ -126,7 +135,7 @@ export default function Sheet({ game, t, update, printing, arg }) {
         </section>
       )}
 
-      <View key={`${index}:${arg}`} start={latest ? arg : undefined} game={game} stage={stage} sum={sum} names={names} setResult={setResult} locked={!latest} printing={printing} />
+      <View key={`${index}:${arg}`} start={latest ? arg : undefined} game={game} stage={stage} sum={sum} names={names} setResult={setResult} locked={!latest || !canEdit} printing={printing} />
     </>
   );
 }

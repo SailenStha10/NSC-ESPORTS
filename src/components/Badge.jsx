@@ -1,4 +1,4 @@
-const COLORS = ['#c2410c', '#1d4ed8', '#7e22ce', '#0f766e', '#be123c', '#4d7c0f', '#92400e', '#0e7490'];
+const COLORS = ['#c2410c', '#2455e0', '#8b2be2', '#0f766e', '#be123c', '#4d7c0f', '#a14a0e', '#0e7490'];
 
 /** A small shield with initials; the colour is fixed per entry. */
 export default function Badge({ id, name = '', big }) {

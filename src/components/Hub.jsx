@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
 import { careers, podium, summarize, upNext } from '../lib/engine.js';
 import { ask } from './Dialog.jsx';
-import { Icon, Scene } from './Art.jsx';
+import { Beams, Hero, Icon } from './Art.jsx';
 import Podium from './Podium.jsx';
 import Badge from './Badge.jsx';
 import Progress from './Progress.jsx';
 
-export default function Hub({ game, t, finish }) {
+export default function Hub({ game, t, finish, canEdit }) {
   const names = useMemo(() => new Map(t.teams.map((x) => [x.id, x.name])), [t.teams]);
   const sums = useMemo(() => t.stages.map(summarize), [t.stages]);
   const next = useMemo(() => upNext(t.stages, names, 5), [t.stages, names]);
@@ -37,6 +37,17 @@ export default function Hub({ game, t, finish }) {
   else if (!complete) cta = [`sheet/${next[0]?.at ?? ''}`, 'Play next match'];
   else if (!last.final) cta = ['sheet', 'Draw next stage'];
 
+  if (!canEdit) cta = stage && !win ? [`sheet/${next[0]?.at ?? ''}`, 'See the matches'] : null;
+
+  const totals = useMemo(() => [...careers(t.stages).values()].reduce((a, x) => ({ kills: a.kills + x.kills, f: a.f + x.f }), { kills: 0, f: 0 }), [t.stages]);
+  const played = sums.reduce((a, s) => a + s.done, 0);
+  const facts = [
+    [game.entries[0].toUpperCase() + game.entries.slice(1), t.teams.length],
+    ['Matches played', played],
+    ['Left in this stage', last ? last.total - last.done : 0],
+    game.kind === 'lobby' ? ['Kills', totals.kills] : [game.scoreFor[1].replace(' for', ' scored').replace(' won', ' played'), totals.f],
+  ];
+
   const end = async () => {
     const choice = await ask({
       title: 'Finish this season?',
@@ -49,13 +60,17 @@ export default function Hub({ game, t, finish }) {
   return (
     <>
       <section className="banner">
-        <Scene game={game.id} wide />
+        <Beams />
+        <Hero game={game.id} />
         <div>
           <h1>{game.name}</h1>
+          <p>{win ? <>Champion: <b>{names.get(win.first)}</b></> : stage ? `${stage.name} in progress` : game.blurb}</p>
           {cta && <a className="btn main huge" href={`#/${game.id}/${cta[0]}`}><Icon name="play" />{cta[1]}</a>}
-          {win && <button className="btn main huge" onClick={end}><Icon name="trophy" />Finish season</button>}
+          {win && canEdit && <button className="btn main huge" onClick={end}><Icon name="trophy" />Finish season</button>}
         </div>
       </section>
+
+      <dl className="tiles">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v.toLocaleString()}</dd></div>)}</dl>
 
       <ol className="path" aria-label="Tournament progress">
         {levels.map((l, i) => {
@@ -64,7 +79,7 @@ export default function Hub({ game, t, finish }) {
             <>
               <span className="node"><Icon name={l.crown ? 'trophy' : l.done ? 'check' : i === now ? 'play' : 'lock'} /></span>
               <b>{l.name}</b>
-              <small>{l.note ?? (state === 'locked' ? 'Locked' : 'You are here')}</small>
+              <small>{l.note ?? (state === 'locked' ? 'Locked' : 'Up now')}</small>
             </>
           );
           return <li key={i} className={state}>{state === 'locked' ? <div>{body}</div> : <a href={`#/${game.id}/${l.to}`}>{body}</a>}</li>;
@@ -81,14 +96,14 @@ export default function Hub({ game, t, finish }) {
               <Progress done={last.done} total={last.total} />
               {next.length
                 ? <ul className="quests">{next.map((x) => <li key={x.at + x.title}><a href={`#/${game.id}/sheet/${x.at}`}><span><b>{x.title}</b><small>{x.label}</small></span><Icon name="play" /></a></li>)}</ul>
-                : <p>{stage.name} is complete. Draw the next stage to carry on.</p>}
+                : <p>{stage.name} is complete. {canEdit ? 'Draw the next stage to carry on.' : 'The next stage will be drawn soon.'}</p>}
             </section>
           )}
           <section className="box">
             <h2>Leaders</h2>
             {best.length
               ? <ol className="board">{best.map((x) => <li key={x.id}><a className="who" href={`#/${game.id}/team/${x.id}`}><Badge id={x.id} name={names.get(x.id)} />{names.get(x.id)}</a><b>{game.kind === 'lobby' ? `${x.pts} pts` : `${x.w} ${x.w === 1 ? 'win' : 'wins'}`}</b></li>)}</ol>
-              : <p>Enter the first result to see who is ahead.</p>}
+              : <p>{canEdit ? 'Enter the first result to see who is ahead.' : 'The leaders appear after the first result.'}</p>}
             {best.length > 0 && <a href={`#/${game.id}/stats`}>All leaderboards</a>}
           </section>
         </div>

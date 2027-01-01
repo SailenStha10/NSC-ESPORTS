@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { compareLobby, groupName, nameKey, summarize } from '../lib/engine.js';
 import { download } from '../store.js';
 import { StagePicker } from './Sheet.jsx';
+import { useLiveRows } from '../lib/useLiveRows.js';
 import Badge from './Badge.jsx';
 
 const csvCell = (v) => {
@@ -19,6 +20,8 @@ export default function Tables({ game, t, printing }) {
   const index = Math.min(picked ?? Infinity, stages.length - 1);
   const stage = stages[index];
   const sum = useMemo(() => stage && summarize(stage), [stage]);
+  const board = useRef(null);
+  useLiveRows(board, sum);
   const names = useMemo(() => new Map(t.teams.map((x) => [x.id, x.name])), [t.teams]);
 
   if (!stage) {
@@ -80,7 +83,7 @@ export default function Tables({ game, t, printing }) {
         {!sum.final && !combined && <span className="key">Qualifying places</span>}
       </div>
       {!shown.length && <p className="empty">Nobody by that name.</p>}
-      <div className={`standings ${shown.length > 1 ? 'grid' : ''}`}>
+      <div ref={board} className={`standings ${shown.length > 1 ? 'grid' : ''}`}>
         {shown.map((x) => (
           <div className="scroll" key={x.title}>
             <table>
@@ -88,7 +91,7 @@ export default function Tables({ game, t, printing }) {
               <thead><tr><th className="n">#</th><th>{game.entry[0].toUpperCase() + game.entry.slice(1)}</th>{cols.map(([k, s, l]) => <th key={k} className="n"><abbr title={l}>{s}</abbr></th>)}</tr></thead>
               <tbody>
                 {x.rows.map((r, i) => (
-                  <tr key={r.id} className={`${i < x.cut ? 'in' : ''} ${q && nameKey(names.get(r.id)).includes(q) ? 'hit' : ''}`}>
+                  <tr key={r.id} data-row={r.id} data-score={`${r.pts}/${r.p}`} className={`${i < x.cut ? 'in' : ''} ${q && nameKey(names.get(r.id)).includes(q) ? 'hit' : ''}`}>
                     <td className="n">{i + 1}</td>
                     <th scope="row"><a className="who" href={`#/${game.id}/team/${r.id}`}><Badge id={r.id} name={names.get(r.id)} />{names.get(r.id)}</a></th>
                     {cols.map(([k]) => <td key={k} className={`n ${k === 'pts' ? 'pts' : ''}`}>{k === 'diff' && r[k] > 0 ? `+${r[k]}` : r[k]}</td>)}
